@@ -86,6 +86,7 @@ public final class SbwGrenades {
     public static double dangerRadius(){return backend==null?0:2.0*backend.radius().get();}
 
     public static int stock(LivingEntity npc) {
+        if (npc instanceof TacticalNpcEntity tactical && !tactical.grenadesEnabled()) return 0;
         var data=npc.getPersistentData();
         if(available() && !data.contains(STOCK))data.putInt(STOCK,ServerConfig.GRENADE_STOCK.get());
         return Math.max(0,data.getInt(STOCK));
@@ -110,8 +111,10 @@ public final class SbwGrenades {
         grenade.setDeltaMovement(velocity);
         grenade.addTag(MARK);
         if(current.legacyImpact())grenade.getPersistentData().putBoolean("tacticalnpc_rgo_legacy_impact",true);
-        if(owner instanceof TacticalNpcEntity npc && npc.ownerMatchId()!=null)
-            grenade.getPersistentData().putUUID("tacticalnpc_match",npc.ownerMatchId());
+        if(owner instanceof TacticalNpcEntity npc) {
+            if(npc.ownerMatchId()!=null)grenade.getPersistentData().putUUID("tacticalnpc_match",npc.ownerMatchId());
+            ShotSafetyEvents.markEncounterProjectile(npc, grenade);
+        }
         if(!level.addFreshEntity(grenade))return false;
         owner.getPersistentData().putInt(STOCK,stock(owner)-1);
         var sound=ForgeRegistries.SOUND_EVENTS.getValue(THROW_SOUND);
@@ -135,6 +138,6 @@ public final class SbwGrenades {
         if(!(attacker instanceof LivingEntity owner) || !owner.isAlive() || owner.isRemoved() ||
                 !(victim instanceof LivingEntity living))return false;
         var runtime=RuntimeRegistry.adapt(owner);
-        return runtime!=null && ShotSafetyEvents.matchDamageAllowed(owner,source,victim) && CombatTargets.eligible(runtime.entity(),living);
+        return runtime!=null && ShotSafetyEvents.managedDamageAllowed(owner,source,victim) && CombatTargets.eligible(runtime.entity(),living);
     }
 }

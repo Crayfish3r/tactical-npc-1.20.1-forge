@@ -1,6 +1,8 @@
 package dev.zuma.tacticalnpc.combat;
 
 import dev.zuma.tacticalnpc.core.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import dev.zuma.tacticalnpc.runtime.NpcRuntimeAdapter;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
@@ -46,6 +48,9 @@ public final class MovementExecutor {
         apply(command,tick,false);
     }
     void apply(MovementCommand command,long tick,boolean preciseArrival) {
+        apply(command,tick,preciseArrival,false,null,null);
+    }
+    void apply(MovementCommand command,long tick,boolean preciseArrival,boolean insideRoom,BlockPos door,Direction inward) {
         runtime.requireServer();var npc=runtime.entity();var level=(ServerLevel)npc.level();
         // An intentionally immobile entity is not a failed path. Keep weapon/aim authority alive.
         if(npc.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED)<=0){
@@ -65,6 +70,19 @@ public final class MovementExecutor {
                 if(actions.status()==ActionRoute.Status.FAILURE)fail(actions.goal(),tick);
                 return;
             }
+        }
+        if(door!=null && command.mode()==MovementCommand.Mode.NAVIGATE && npc.onGround()) {
+            if(actions.status()==ActionRoute.Status.SUCCESS && command.destination().equals(actions.goal()) &&
+                    npc.position().distanceToSqr(vec(command.destination()))<.5) {
+                // The crossing can finish between tactical updates. Hold the exit until
+                // the building plan advances instead of walking back to the approach.
+                halt();return;
+            }
+            npc.getNavigation().stop();destination=null;
+            actions.startDoor(door,inward,vec(command.destination()),tick);
+            actions.tick(tick,actionSpeed);
+            if(actions.status()==ActionRoute.Status.FAILURE)fail(actions.goal(),tick);
+            return;
         }
         if(command.locomotion()==MovementCommand.Locomotion.RETREAT && gait!=command.locomotion()) {
             recovery.clear();alternative=null;destination=null;
@@ -123,6 +141,12 @@ public final class MovementExecutor {
             halt();
             return;
         }
+        if(insideRoom && alternative==null && clearRoomSegment(point)) {
+            // The native path start node can still touch the open door after a crossing.
+            npc.getNavigation().stop();destination=null;
+            npc.getMoveControl().setWantedPosition(point.x,point.y,point.z,command.speed());
+            return;
+        }
         if(tick-checkpointTick>=20) {
             if(checkpoint!=null && npc.position().distanceToSqr(checkpoint)<.15 && !npc.getNavigation().isDone()) {fail(vector(point),tick);return;}
             checkpoint=npc.position();checkpointTick=tick;
@@ -152,6 +176,15 @@ public final class MovementExecutor {
         if(path.getNodeCount()>128 || !terrain.withinOrderPath(path)) return false;
         for(int i=0;i<path.getNodeCount();i++) {var node=path.getNode(i);if(terrain.safeStanding(new Vec3(node.x+.5,node.y,node.z+.5))==null) return false;}
         return true;
+    }
+    private boolean clearRoomSegment(Vec3 point) {
+        var npc=runtime.entity();var from=npc.position();var delta=point.subtract(from);
+        if(delta.lengthSqr()>6.25 || Math.abs(delta.y)>.05 || !VisibilitySensor.loadedSegment((ServerLevel)npc.level(),from,point))return false;
+        for(int i=0;i<5;i++) {
+            var support=terrain.safeStanding(from.lerp(point,i*.25));
+            if(support==null || Math.abs(support.y-from.y)>.05)return false;
+        }
+        return npc.level().noCollision(npc,npc.getBoundingBox().expandTowards(delta));
     }
     /** Runs every controller tick, including activation/cadence deferrals. No path budget spent. */
     public void guardTerritory() {

@@ -3,6 +3,7 @@ package dev.zuma.tacticalnpc.combat;
 import dev.zuma.tacticalnpc.core.*;
 import dev.zuma.tacticalnpc.runtime.NpcRuntimeAdapter;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.phys.Vec3;
 import static dev.zuma.tacticalnpc.combat.ActionGeometry.*;
@@ -23,6 +24,11 @@ final class ActionRouteExecutor {
     String diagnostics(){return status+":"+reason+" step="+index+" completed="+completed+" opened="+opened+" climbed="+climbed+" waiting="+waited+" failed="+failed+" lastFailure="+lastFailure;}
     void start(Vec3 destination,long tick){
         stop("replaced");goal=vector(destination);search=new ActionRoutePlanner(runtime,destination);started=tick;status=Status.WAITING_BUDGET;reason="local search";
+    }
+    void startDoor(BlockPos door,Direction inward,Vec3 exit,long tick){
+        stop("replaced");goal=vector(exit);
+        route=new ActionRoute(java.util.List.of(ActionRoutePlanner.doorTransition(door,inward,exit)),goal);
+        index=0;resetStep(tick);status=Status.RUNNING;reason="building entrance";
     }
     void cancelSafely(){
         // A grounded actor may still occupy the door throat. Retain ownership until

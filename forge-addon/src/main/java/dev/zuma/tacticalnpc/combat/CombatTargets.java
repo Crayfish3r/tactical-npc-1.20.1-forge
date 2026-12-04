@@ -1,6 +1,8 @@
 package dev.zuma.tacticalnpc.combat;
 
 import dev.zuma.tacticalnpc.runtime.RuntimeRegistry;
+import dev.zuma.tacticalnpc.api.MatchNpcRegistry;
+import dev.zuma.tacticalnpc.entity.TacticalNpcEntity;
 import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
@@ -20,8 +22,9 @@ public final class CombatTargets {
     }
     public static boolean validSubject(PathfinderMob owner,LivingEntity target) {
         if(target==null || target==owner || target.level()!=owner.level() || !target.isAlive() || target.isRemoved() || !supported(target))return false;
-        if(owner instanceof dev.zuma.tacticalnpc.entity.TacticalNpcEntity npc && !dev.zuma.tacticalnpc.api.MatchNpcRegistry.permits(npc,target))return false;
-        return !(target instanceof Player player && (player.isCreative() || player.isSpectator()));
+        if(target instanceof Player player && (player.isCreative() || player.isSpectator()))return false;
+        return !(owner instanceof TacticalNpcEntity npc) ||
+                MatchNpcRegistry.permits(npc,target) && npc.permitsEncounterTarget(target);
     }
     public static boolean eligible(PathfinderMob owner,LivingEntity target) {
         if(!validSubject(owner,target))return false;

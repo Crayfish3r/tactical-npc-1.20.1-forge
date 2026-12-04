@@ -1,4 +1,5 @@
 package dev.zuma.tacticalnpc.client;
+import net.minecraft.client.Minecraft;
 import dev.zuma.tacticalnpc.TacticalNpcAiMod;
 import dev.zuma.tacticalnpc.entity.NpcEntities;
 import dev.zuma.tacticalnpc.entity.TacticalNpcEntity;
@@ -36,7 +37,8 @@ public final class NpcClient {
         // renderer boundary hidden as well, without affecting any other entity renderer.
         @Override protected void renderNameTag(TacticalNpcEntity npc,net.minecraft.network.chat.Component text,com.mojang.blaze3d.vertex.PoseStack pose,net.minecraft.client.renderer.MultiBufferSource buffers,int light){}
         @Override public ResourceLocation getTextureLocation(TacticalNpcEntity npc) {
-            // Read the synced vanilla scoreboard every render; no cached skin or extra NBT.
+            var texture=npc.textureOverride();
+            if(texture!=null && Minecraft.getInstance().getResourceManager().getResource(texture).isPresent())return texture;
             var team=npc.getTeam();
             if(team==null)return DEFAULT_SKIN;
             return switch(team.getName()) {

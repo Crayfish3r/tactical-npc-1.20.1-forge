@@ -3,23 +3,28 @@ package dev.zuma.tacticalnpc.compat;
 import com.tacz.guns.api.event.common.EntityHurtByGunEvent;
 import com.tacz.guns.api.event.common.GunFireEvent;
 import dev.zuma.tacticalnpc.combat.TacticalCombatGoal;
+import dev.zuma.tacticalnpc.entity.TacticalNpcEntity;
 import dev.zuma.tacticalnpc.runtime.RuntimeRegistry;
 import java.util.ArrayDeque;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.ProjectileImpactEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.LogicalSide;
 
 public final class ShotSafetyEvents {
+    private static final String DRONE_TARGET="tacticalnpc_drone_target";
+    private static final String ENCOUNTER_PROJECTILE="tacticalnpc_encounter_projectile";
     private record CompanionBlast(UUID owner, Vec3 position, long tick) {}
     private final WeakHashMap<ServerLevel,ArrayDeque<CompanionBlast>> companionBlasts=new WeakHashMap<>();
 
@@ -63,7 +68,7 @@ public final class ShotSafetyEvents {
         var owner=bullet.getOwner();
         // Filtering this native list precedes BOTH hurt() and velocity/player impulse writes.
         event.getAffectedEntities().removeIf(victim->!(owner instanceof LivingEntity living) || !living.isAlive() || living.isRemoved() ||
-            RuntimeRegistry.adapt(living)==null || !matchDamageAllowed(owner,bullet,victim) || !(victim instanceof LivingEntity target) ||
+            RuntimeRegistry.adapt(living)==null || !managedDamageAllowed(owner,bullet,victim) || !(victim instanceof LivingEntity target) ||
             !dev.zuma.tacticalnpc.combat.CombatTargets.eligible(RuntimeRegistry.adapt(living).entity(),target));
     }
     @SubscribeEvent public void death(net.minecraftforge.event.entity.living.LivingDeathEvent event) {
@@ -80,6 +85,11 @@ public final class ShotSafetyEvents {
     public void fire(GunFireEvent event) {
         if (event.getLogicalSide() != LogicalSide.SERVER) return;
         TacticalCombatGoal goal = RuntimeRegistry.active(event.getShooter());
+        if (event.getShooter() instanceof TacticalNpcEntity npc && npc.encounterOwned()
+                && (goal == null || npc.expiredEncounter())) {
+            event.setCanceled(true);
+            return;
+        }
         if(event.getShooter() instanceof dev.zuma.tacticalnpc.entity.TacticalNpcEntity npc && (npc.ownerMatchId()!=null || npc.invalidMatchBinding()) &&
                 (goal==null || npc.invalidMatchBinding() || !dev.zuma.tacticalnpc.api.MatchNpcRegistry.of(npc.getServer()).isActive(npc.ownerMatchId()))){event.setCanceled(true);return;}
         if (goal != null) {
@@ -90,7 +100,17 @@ public final class ShotSafetyEvents {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void hurt(EntityHurtByGunEvent.Pre event) {
         if (event.getLogicalSide() != LogicalSide.SERVER) return;
-        if(!matchDamageAllowed(event.getAttacker(),event.getBullet(),event.getHurtEntity())){event.setCanceled(true);return;}
+        var bullet=event.getBullet();
+        if(bullet!=null && bullet.getTags().contains("tactical_projectile") && SbwDrones.isDrone(event.getHurtEntity())) {
+            var attacker=event.getAttacker();var drone=event.getHurtEntity();var pilot=SbwDrones.pilot(drone);
+            var runtime=attacker==null?null:RuntimeRegistry.adapt(attacker);
+            var data=bullet.getPersistentData();
+            if(runtime==null || !attacker.isAlive() || !data.hasUUID(DRONE_TARGET) || !data.getUUID(DRONE_TARGET).equals(drone.getUUID()) ||
+                    !managedDamageAllowed(attacker,bullet,pilot) || !dev.zuma.tacticalnpc.combat.CombatTargets.eligible(runtime.entity(),pilot))
+                event.setCanceled(true);
+            return;
+        }
+        if(!managedDamageAllowed(event.getAttacker(),event.getBullet(),event.getHurtEntity())){event.setCanceled(true);return;}
         // Remember the projectile's ownership even after tag removal: a bullet in flight is still ours.
         if (event.getBullet() == null || !event.getBullet().getTags().contains("tactical_projectile")) return;
         // TaCZ legitimately supplies null when Projectile.getOwner cannot resolve an unloaded owner.
@@ -100,9 +120,23 @@ public final class ShotSafetyEvents {
         if (!(event.getHurtEntity() instanceof LivingEntity victim) ||
                 !dev.zuma.tacticalnpc.combat.CombatTargets.eligible(runtime.entity(),victim)) event.setCanceled(true);
     }
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public void rejectExpiredEncounter(EntityJoinLevelEvent event) {
+        if (event.getLevel() instanceof ServerLevel level
+                && event.getEntity() instanceof TacticalNpcEntity npc && npc.expiredEncounter()) {
+            // A saved copy has no live policy. Reject it before tracking or ticking.
+            if (level.getEntity(npc.getUUID()) == null)
+                level.getScoreboard().removePlayerFromTeam(npc.getScoreboardName());
+            event.setCanceled(true);
+        }
+    }
+
     @SubscribeEvent(priority=EventPriority.LOWEST)
-    public void projectile(net.minecraftforge.event.entity.EntityJoinLevelEvent event) {
+    public void projectile(EntityJoinLevelEvent event) {
         if (event.getLevel().isClientSide || event.isCanceled()) return;
+        if (event.getEntity() instanceof com.tacz.guns.entity.EntityKineticBullet bullet
+                && bullet.getOwner() instanceof TacticalNpcEntity npc)
+            markEncounterProjectile(npc, bullet);
         if(event.getEntity() instanceof com.tacz.guns.entity.EntityKineticBullet round && round.getOwner() instanceof dev.zuma.tacticalnpc.entity.TacticalNpcEntity npc && npc.ownerMatchId()!=null){
             round.addTag("tactical_projectile");round.getPersistentData().putUUID("tacticalnpc_match",npc.ownerMatchId());
             if(!dev.zuma.tacticalnpc.api.MatchNpcRegistry.of(npc.getServer()).isActive(npc.ownerMatchId())){event.setCanceled(true);return;}
@@ -111,10 +145,25 @@ public final class ShotSafetyEvents {
             dev.zuma.tacticalnpc.combat.GunHearing.deliver(source);
         if (event.getEntity() instanceof com.tacz.guns.entity.EntityKineticBullet bullet &&
                 bullet.getOwner() instanceof LivingEntity npc && RuntimeRegistry.active(npc) != null) {
-            bullet.addTag("tactical_projectile");RuntimeRegistry.active(npc).recordProjectile(event.getLevel().getGameTime());
+            var goal=RuntimeRegistry.active(npc);
+            bullet.addTag("tactical_projectile");
+            var drone=goal.droneRoundTarget();
+            if(drone!=null)bullet.getPersistentData().putUUID(DRONE_TARGET,drone);
+            goal.recordProjectile(event.getLevel().getGameTime());
         }
     }
-    static boolean matchDamageAllowed(net.minecraft.world.entity.Entity attacker,net.minecraft.world.entity.Entity bullet,net.minecraft.world.entity.Entity victim){
+    static void markEncounterProjectile(TacticalNpcEntity owner, Entity projectile) {
+        if (owner.encounterOwned()) {
+            projectile.getPersistentData().putBoolean(ENCOUNTER_PROJECTILE, true);
+            projectile.addTag("tactical_projectile");
+        }
+    }
+
+    static boolean managedDamageAllowed(Entity attacker,Entity bullet,Entity victim){
+        boolean encounterRound = bullet != null && bullet.getPersistentData().getBoolean(ENCOUNTER_PROJECTILE);
+        if (attacker instanceof TacticalNpcEntity npc && npc.encounterOwned())
+            return victim instanceof LivingEntity living && dev.zuma.tacticalnpc.combat.CombatTargets.eligible(npc,living);
+        if (encounterRound) return false;
         var match=bullet!=null && bullet.getPersistentData().hasUUID("tacticalnpc_match")?bullet.getPersistentData().getUUID("tacticalnpc_match"):null;
         if(attacker instanceof dev.zuma.tacticalnpc.entity.TacticalNpcEntity npc && (npc.ownerMatchId()!=null || npc.invalidMatchBinding()))
             return (match==null || match.equals(npc.ownerMatchId())) && victim instanceof LivingEntity living && dev.zuma.tacticalnpc.combat.CombatTargets.eligible(npc,living);
@@ -122,10 +171,10 @@ public final class ShotSafetyEvents {
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public void attack(net.minecraftforge.event.entity.living.LivingAttackEvent event){
-        if(!event.getEntity().level().isClientSide && !matchDamageAllowed(event.getSource().getEntity(),event.getSource().getDirectEntity(),event.getEntity()))event.setCanceled(true);
+        if(!event.getEntity().level().isClientSide && !managedDamageAllowed(event.getSource().getEntity(),event.getSource().getDirectEntity(),event.getEntity()))event.setCanceled(true);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public void finalDamage(net.minecraftforge.event.entity.living.LivingHurtEvent event){
-        if(!event.getEntity().level().isClientSide && !matchDamageAllowed(event.getSource().getEntity(),event.getSource().getDirectEntity(),event.getEntity()))event.setCanceled(true);
+        if(!event.getEntity().level().isClientSide && !managedDamageAllowed(event.getSource().getEntity(),event.getSource().getDirectEntity(),event.getEntity()))event.setCanceled(true);
     }
 }

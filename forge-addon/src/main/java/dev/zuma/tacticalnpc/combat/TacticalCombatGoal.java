@@ -29,6 +29,9 @@ public final class TacticalCombatGoal extends Goal {
     private final ActionArbiter arbiter = new ActionArbiter();
     private final MovementExecutor movement;
     private final GrenadeThrow grenades;
+    private final DroneFire droneFire;
+    private long droneFireTick=Long.MIN_VALUE;
+    private UUID droneRoundTarget;
     private final ContactSearch contactSearch;
     private final BuildingDefense buildingDefense;
     private final CoverSensor covers;
@@ -83,6 +86,7 @@ public final class TacticalCombatGoal extends Goal {
         runtime.requireServer();npc.setYBodyRot(npc.getYRot());
         guns=new TaczGunController(runtime); movement=new MovementExecutor(runtime);covers=new CoverSensor(runtime);flankRoute=new FlankRoute(runtime);
         grenades=new GrenadeThrow(runtime);
+        droneFire=new DroneFire(npc,sensor);
         contactSearch=new ContactSearch(runtime,movement);
         buildingDefense=new BuildingDefense(runtime,movement);
         nextScan=npc.level().getGameTime()+Math.floorMod(npc.getUUID().hashCode(),ServerConfig.ACQUISITION.get());
@@ -109,6 +113,10 @@ public final class TacticalCombatGoal extends Goal {
     }
     public void recordProjectile(long tick) {
         runtime.requireServer();
+        if(droneRoundTarget!=null) {
+            if(lastDroneRoundToken!=nativeRoundToken){lastDroneRoundToken=nativeRoundToken;droneFire.round(tick);}
+            return;
+        }
         if(npc instanceof dev.zuma.tacticalnpc.entity.TacticalNpcEntity own)own.standShot();
         if(decision!=null && decision.aim().mode()==AimCommand.Mode.SUPPRESS_AREA)
             suppressionCycle.nativeProjectile(nativeRoundToken,tick,ServerConfig.SUPPRESSION_BURST.get(),ServerConfig.SUPPRESSION_PAUSE.get());
@@ -117,7 +125,9 @@ public final class TacticalCombatGoal extends Goal {
         }
     }
     /** One verified GunFireEvent per cartridge precedes its pellet loop in the pinned native API. */
-    public void authorizeNativeRound(){runtime.requireServer();nativeRoundToken++;}
+    private long lastDroneRoundToken=Long.MIN_VALUE;
+    public void authorizeNativeRound(){runtime.requireServer();nativeRoundToken++;droneRoundTarget=droneFire.permittedTarget();}
+    public UUID droneRoundTarget(){return droneRoundTarget;}
     public void forget(UUID subject) {
         var neutral=neutralOwner();
         if(neutral!=null && neutral.reactiveTo(subject)) {neutral.clearRetaliation();stop();return;}
@@ -168,6 +178,9 @@ public final class TacticalCombatGoal extends Goal {
         runtime.requireServer();
         if(npc instanceof dev.zuma.tacticalnpc.entity.TacticalNpcEntity own)own.syncTeam();
         long tick=npc.level().getGameTime();
+        if(tick==droneFireTick || tick-1==droneFireTick)
+            return npc.isAlive() && !failed && !npc.isSprinting() && runtime.operator().getSynSprintTime()==0 &&
+                    droneFire.allowsRound(tick,generation,guns.snapshot());
         Observation known=observation();
         var neutral=neutralOwner();
         if(neutral!=null && (known==null || !neutral.reactiveTo(known.subject()) || tick>neutral.reactiveUntil()))return false;
@@ -220,12 +233,15 @@ public final class TacticalCombatGoal extends Goal {
         if(hint!=null && !subjectAlive(hint.subject()))hint=null;
         var stored=memory.sample(tick,false,vector(npc.position()),ServerConfig.memoryRange());
         stored=knowledge(stored,tick);
-        if(contactSearch.invalidateUnless(stored)) {
+        if(contactSearch.invalidateUnless(stored) && !buildingDefense.active()) {
             movement.tacticalLegChanged();nextPlan=0;
         }
         // Expired knowledge cancels its route before activation/cadence can defer this tick.
-        movement.subject(stored==null?null:stored.subject());movement.guardTerritory();
+        movement.subject(stored==null || buildingDefense.active()?null:stored.subject());movement.guardTerritory();
         if(neutral!=null && targetId!=null && stored==null) {neutral.clearRetaliation();stop();}
+        boolean buildingAllowed=neutral==null && npc.getHealth()/npc.getMaxHealth()>.25 &&
+                npc.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED)>0 &&
+                (!(npc instanceof TacticalNpcEntity own) || own.standPhase()==TacticalNpcEntity.StandPhase.NONE);
         if(targetId==null && stored==null && !buildingDefense.active() && (neutral==null || neutral.reactiveAttacker()==null)) {
             if(tick>=nextActivation) {
                 nextActivation=tick+20;
@@ -234,7 +250,13 @@ public final class TacticalCombatGoal extends Goal {
                 // A partial page/budget deferral cannot prove that all potential contacts vanished.
                 if(nearby!=VisibilitySensor.Nearby.DEFERRED)nearActor=nearby==VisibilitySensor.Nearby.PRESENT;
             }
-            if(!nearActor && Math.floorMod(tick+npc.getUUID().hashCode(),10)!=0)return;
+            if(!nearActor && Math.floorMod(tick+npc.getUUID().hashCode(),10)!=0 && (neutral!=null || !droneFire.due(tick))) {
+                // The native patrol keeps moving between dormant combat updates. Let the
+                // bounded terrain scan continue until it can make an actual room decision.
+                boolean scouting=decision==null || !npc.getNavigation().isDone() || movement.blocked(tick);
+                if(!buildingAllowed || !scouting || movement.actionActive() || !buildingDefense.consider(null,tick))return;
+                nextPlan=0;
+            }
         }
         if(stored!=null && !subjectAlive(stored.subject())) {memory.clear();contact.clear();targetId=null;squad.releaseClaims(npc.getUUID());generation=GENERATIONS.incrementAndGet();nextPlan=0;}
         if(targetId!=null && stored==null) {contact.clear();targetId=null;generation=GENERATIONS.incrementAndGet();nextPlan=0;}
@@ -312,7 +334,7 @@ public final class TacticalCombatGoal extends Goal {
             memory.record(sighting);
             grenades.seen(target,tick,sighting.expires());
             if(neutral==null && runtime.orderState().kind()!=OrderState.Kind.HOLD_POSITION) {
-                if(contactSearch.active())movement.tacticalLegChanged();
+                if(contactSearch.active() && !buildingDefense.active())movement.tacticalLegChanged();
                 contactSearch.seen(sighting,target.position());
             }
             if(runtime.squadId()!=null) squad.report(runtime.squadId(),npc.getUUID(),observation(),tick,ServerConfig.unfair()?2:8);
@@ -324,7 +346,7 @@ public final class TacticalCombatGoal extends Goal {
             }
         }
         Observation observation=knowledge(memory.sample(tick,visible,vector(npc.position()),ServerConfig.memoryRange()),tick);
-        if(contactSearch.invalidateUnless(observation)) {
+        if(contactSearch.invalidateUnless(observation) && !buildingDefense.active()) {
             movement.tacticalLegChanged();nextPlan=0;
         }
         // Finish only after all perception inputs, including this tick's delayed squad delivery.
@@ -341,6 +363,7 @@ public final class TacticalCombatGoal extends Goal {
                 !standWaiting && neutral==null && !buildingDefense.active() && runtime.orderState().kind()!=OrderState.Kind.HOLD_POSITION,
                 movement.blocked(tick));
         if(grenadeMovement!=null) {
+            droneFire.clearContact();droneFireTick=Long.MIN_VALUE;
             grenadeHandsTick=tick;
             if(!hadGrenadeAction)movement.tacticalLegChanged();
             guns.aim(false);
@@ -351,6 +374,27 @@ public final class TacticalCombatGoal extends Goal {
             return;
         }
         if(hadGrenadeAction && !grenades.preparing())movement.tacticalLegChanged();
+        boolean stationaryGuard=buildingDefense.precisePeek() && decision!=null && decision.movement().mode()==MovementCommand.Mode.HOLD;
+        boolean canWatchSky=!visible && neutral==null && npc.getHealth()/npc.getMaxHealth()>.25 &&
+                (!buildingDefense.active() || stationaryGuard) && !movement.actionActive() && gun.supported() &&
+                gun.profile().kind()!=WeaponProfile.Kind.RPG && (gun.rounds()>0 || gun.reserve());
+        var droneAim=canWatchSky?droneFire.observe(tick):null;
+        if(droneAim!=null){
+            droneFireTick=tick;
+            boolean aligned=turn(vector(droneAim),tick);
+            guns.aim(false);
+            npc.setAggressive(true);
+            movement.apply(MovementCommand.hold(),tick);
+            nextPlan=0;
+            if(!gun.busy()) {
+                if(gun.boltNeeded())guns.apply(ActionArbiter.WeaponAction.BOLT,tick);
+                else if(gun.rounds()==0)guns.apply(ActionArbiter.WeaponAction.RELOAD,tick);
+                else if(aligned && gun.cooldownReady() && droneFire.arm(frame,gun))guns.apply(ActionArbiter.WeaponAction.SHOOT,tick);
+            }
+            return;
+        }
+        droneFireTick=Long.MIN_VALUE;
+        if(!canWatchSky)droneFire.defer(tick);
         Vector3 oldSector=suppressionPoint;
         suppressionPoint=ServerConfig.SUPPRESSION.get()?suppressionSectors.sample(runtime,sensor,observation,tick):null;
         if(!visible && !java.util.Objects.equals(oldSector,suppressionPoint))nextPlan=0;
@@ -362,9 +406,7 @@ public final class TacticalCombatGoal extends Goal {
         boolean occupied=canRequestFire && safetyPoint!=null && sensor.occupied(npc,safetySubject,vec(safetyPoint),gun);
         blockedFireTicks=visible && occupied && sensor.lastSector()==VisibilitySensor.Sector.OCCUPIED?Math.min(200,blockedFireTicks+1):0;
         SuppressionPermit suppression=suppressionPermit(observation,tick);
-        boolean buildingAllowed=neutral==null && npc.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED)>0 &&
-                (!(npc instanceof TacticalNpcEntity own) || own.standPhase()==TacticalNpcEntity.StandPhase.NONE);
-        if(buildingAllowed && gun.supported() && npc.getHealth()/npc.getMaxHealth()>.25 && !movement.blocked(tick) &&
+        if(buildingAllowed && (observation==null || gun.supported() && !movement.blocked(tick)) && !movement.actionActive() &&
                 buildingDefense.consider(observation,tick)) nextPlan=0;
         boolean buildingActive=buildingDefense.active();
         Vector3 failure=movement.failedDestination(tick);if(failure!=null) covers.reject(failure,tick);
@@ -437,8 +479,9 @@ public final class TacticalCombatGoal extends Goal {
                 contact.ready(tick),aligned,clear,occupied,gun.busy() || !gun.supported(),gun.cooldownReady()),suppression);
         boolean relocating=decision.intent()==TacticalIntent.RETREAT || decision.intent()==TacticalIntent.ADVANCE || decision.intent()==TacticalIntent.TAKE_COVER || decision.intent()==TacticalIntent.REPOSITION;
         guns.aim(commands.valid() && !relocating && !commands.movement().sprint() && (visible || decision.aim().mode()==AimCommand.Mode.SUPPRESS_AREA)); npc.setAggressive(observation!=null);
-        movement.subject(observation==null?null:observation.subject());
-        movement.apply(commands.movement(),tick,buildingDefense.precisePeek());
+        movement.subject(observation==null || buildingDefense.active()?null:observation.subject());
+        var door=buildingDefense.crossingDoor(commands.movement());
+        movement.apply(commands.movement(),tick,buildingDefense.precisePeek(),buildingDefense.insideRoom(),door,buildingDefense.inward());
         long shots=guns.shots();
         guns.apply(commands.weapon(),tick);
         var level=(ServerLevel)npc.level();
@@ -474,6 +517,7 @@ public final class TacticalCombatGoal extends Goal {
     public void migrateHard(){runtime.requireServer();runtime.operator().cancelReload();stop();}
     private void stop(boolean orderChange) {
         fireStatus=null;
+        droneFire.clearContact();droneFireTick=Long.MIN_VALUE;droneRoundTarget=null;
         grenades.clear();
         orderPlanner.resetPatrol();
         contactSearch.clear();

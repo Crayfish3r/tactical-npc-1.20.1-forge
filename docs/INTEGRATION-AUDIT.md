@@ -371,6 +371,65 @@ gate NPC interaction. Player-only events are not impersonated; claim mods needin
 their own permission API require a DoorAdapter. Exact scope, third-party reference
 commits/licenses and execution receipts: [ACTION-ROUTES](ACTION-ROUTES-2026-10-22.md).
 
+## SBW drone targeting, 2026-11-23
+
+The supported vehicle is `superbwarfare:drone` in the Forge 1.20.1 release
+`superbwarfare-0.8.9-final-mc1.20.1-6effe4385-all.jar`, with internal mod version
+`0.8.9` and SHA-256 `6EECE0DF9C927BDDEE3BD373FE90A2BBCBA7157E9408EE0F94D13E04DC638395`.
+`javap` confirms `DroneEntity extends GeoVehicleEntity`, `DroneEntity.getController(): Entity`
+and inherited `VehicleEntity.getHealth(): float`. The SBW source resolves the pilot from the
+current server level. The adapter links these APIs at startup when that optional version is present.
+[SBW adapter](../forge-addon/src/main/java/dev/zuma/tacticalnpc/compat/SbwDrones.java)
+
+The controller samples only loaded drone IDs and uses an 80-block visual range. It fires
+native kinetic TaCZ rounds in irregular volleys from the hip, with an intentionally varying
+bearing and no extrapolation. A visible ground contact has priority. The controller checks
+the pilot, visibility, barrel path, protected living bodies and native range before each
+round. TaCZ 1.1.8-hotfix2 posts `EntityHurtByGunEvent.Pre` for nonliving vehicle hits before
+its ordinary `Entity.hurt` call. The tagged anti-drone round can reach the selected SBW
+vehicle only while its current pilot is still a legal hostile. SBW handles the actual damage.
+[Air-fire policy](../forge-addon/src/main/java/dev/zuma/tacticalnpc/combat/DroneFire.java) · [Impact guard](../forge-addon/src/main/java/dev/zuma/tacticalnpc/compat/ShotSafetyEvents.java)
+
+The final targeted GameTest verified native rounds with varied bearings and pauses at 78
+blocks, quiet behavior at 82 blocks, after a wall occludes the drone, and with an allied
+pilot. The separate damage phase controls an actual emitted round's position and bearing
+near the stationary SBW hitbox. This verifies native damage independently of the randomized
+aim. Earlier runs are retained, including a mobile RGO retreat whose backoff expired and a
+passed stationary RGO throw at 16 blocks. [Final drone test](../forge-addon/build/test-runs/20261123T133028.084099Z-FAST-compat.json) · [Initial combined run](../forge-addon/build/test-runs/20261123T132010.467859Z-STAGE-compat.log) · [Stationary RGO evidence](../forge-addon/build/test-runs/20261123T132330.774967Z-FAST-compat.log)
+
+An ordinary dedicated server booted twice with the verified SBW release and recovered
+the same drone UUID from disk. The verified reobfuscated JAR has the same client entries
+and Forge metadata as the earlier 0.2.0 build. [Dedicated restart](../forge-addon/build/sbw-audit/20261123T133347Z-drone-restart/receipt.json) · [Package verification](../forge-addon/build/drone-production-artifacts.json) · [Client entry comparison](../forge-addon/build/drone-client-entries.log)
+The standalone runtime without SBW passed both the native NPC combat and ordinary target
+filtering checks. [Standalone verification](../forge-addon/build/test-runs/20261123T133538.979417Z-FAST.json)
+
+## Building patrol and entry, 2026-11-23
+
+ASSAULT and DEFEND_AREA NPCs inspect nearby entrances while patrolling and when they
+have a visible hostile contact. The scan uses the existing candidate and optional
+ray budgets and checks a bounded set of elevations in loaded terrain. An eligible
+room has a sheltered position and an interior view of its entrance. The open-arch
+check also admits a wider framed opening, and a short covered porch can lead to
+an exterior entrance. [Building selection](../forge-addon/src/main/java/dev/zuma/tacticalnpc/combat/BuildingDefense.java)
+
+When the selected entrance has a vanilla wooden door, the movement executor commits
+to its existing `OPEN_DOOR` transition after reaching the exterior approach. It uses
+the same door and Forge veto APIs documented above. The NPC walks straight into the
+room before moving sideways to cover. Short segments on a single floor use native
+MoveControl after checks for a supported floor and clear swept body space. Indoor patrol watches the entrance and uses
+the configured `buildingHoldAfterContactTicks` dwell, also used for holding after
+contact. [Door transition](../forge-addon/src/main/java/dev/zuma/tacticalnpc/combat/ActionRoutePlanner.java) · [Server settings](../forge-addon/src/main/java/dev/zuma/tacticalnpc/config/ServerConfig.java)
+
+The final FAST run passed all four cases in the shared runtime with SBW 0.8.9-final.
+The raised porch fixture required opening both door halves, reaching the guard
+position while grounded and remaining there for 45 consecutive ticks without an
+enemy observation. The other cases verified fire from inside the room, the cover
+and reload cycle, and a native RGO release. The preceding STAGE covered the arch,
+territory, activation and open-ground patrol regressions. Its failed door case
+identified a completed crossing being restarted before the next planning update.
+Earlier door tests covered both approach sides, reclosure, cancellation and Forge
+vetoes. [Final FAST](../forge-addon/build/test-runs/20261123T125805.632763Z-FAST-compat.json) · [STAGE](../forge-addon/build/test-runs/20261123T125355.597962Z-STAGE-compat.log) · [Door regressions](../forge-addon/build/test-runs/20261123T124033.107056Z-STAGE-compat.log)
+
 
 ## Unified commands / names / Hard, 2026-10-22
 

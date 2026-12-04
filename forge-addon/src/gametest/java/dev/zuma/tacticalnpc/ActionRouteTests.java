@@ -227,6 +227,45 @@ public final class ActionRouteTests {
     public static void occupiesBuildingThroughOpenArchAndAbandonsBreachedCover(GameTestHelper h){
         buildingDefense(h,false,true);
     }
+    @GameTest(templateNamespace=TacticalNpcAiMod.ID,template="arena",batch="actions-21-building-patrol",timeoutTicks=440)
+    public static void patrolOpensRaisedPorchDoorAndGuardsInsideWithoutContact(GameTestHelper h){
+        begin(h);
+        var door=new BlockPos(7,3,7);
+        for(int x=7;x<=12;x++)for(int z=5;z<=10;z++) {
+            block(h,new BlockPos(x,2,z),Blocks.STONE);
+            block(h,new BlockPos(x,6,z),Blocks.STONE);
+            if(x==7 || x==12 || z==5 || z==10)
+                for(int y=3;y<=5;y++)block(h,new BlockPos(x,y,z),Blocks.STONE);
+        }
+        block(h,new BlockPos(6,2,7),Blocks.STONE);
+        block(h,new BlockPos(6,5,7),Blocks.STONE);
+        block(h,new BlockPos(5,2,7),Blocks.STONE);
+        putDoor(h,door,false);
+        var hunter=npc(h,4.5,2,7.5);
+        hunter.addTag(dev.zuma.tacticalnpc.runtime.RuntimeRegistry.TAG);
+        var guardPoint=absolute(h,new Vec3(9.5,3,7.5));
+        int[] guardTicks={0};
+        String[] reason={""};
+        h.onEachTick(()->{
+            var controller=hunter.controller();
+            if(controller==null || controller.decision()==null)return;
+            h.assertTrue(controller.observation()==null,"building selected without an enemy observation");
+            if(!reason[0].equals(controller.decision().reason())) {
+                reason[0]=controller.decision().reason();
+                TacticalNpcAiMod.LOGGER.info("BUILDING_PATROL tick={} reason={} position={} {}",h.getTick(),reason[0],hunter.position(),controller.movementDiagnostics());
+            }
+            if(!reason[0].equals("watch building entrance"))return;
+            h.assertTrue(state(h,door).getValue(DoorBlock.OPEN) && state(h,door.above()).getValue(DoorBlock.OPEN),"patrol opened both door halves");
+            h.assertTrue(hunter.getX()>position(h,door).getX()+1 && hunter.getY()>=position(h,door).getY(),"NPC reached the elevated interior");
+            guardTicks[0]=hunter.onGround() && hunter.position().distanceToSqr(guardPoint)<.25?guardTicks[0]+1:0;
+            if(guardTicks[0]>=45){hunter.discard();success(h);}
+        });
+        h.runAtTickTime(420,()->{
+            var c=hunter.controller();
+            h.assertTrue(hunter.isRemoved(),"idle patrol guards the entrance: position="+hunter.position()+" guarded="+guardTicks[0]+
+                    " decision="+(c==null?null:c.decision())+" route="+(c==null?null:c.movementDiagnostics()));
+        });
+    }
     private static void buildingDefense(GameTestHelper h,boolean outsideTerritory){
         buildingDefense(h,outsideTerritory,false);
     }
@@ -240,7 +279,9 @@ public final class ActionRouteTests {
         }
         block(h,new BlockPos(3,2,5),Blocks.STONE);
         var door=new BlockPos(7,2,7);
-        if(openArch){block(h,door,Blocks.AIR);block(h,door.above(),Blocks.AIR);}else putDoor(h,door,false);
+        if(openArch){
+            for(int z=7;z<=8;z++)for(int y=2;y<=3;y++)block(h,new BlockPos(7,y,z),Blocks.AIR);
+        }else putDoor(h,door,false);
         var hunter=npc(h,outsideTerritory?4.5:5.5,2,7.5);
         if(outsideTerritory)hunter.setOrder(OrderState.Kind.DEFEND_AREA,4);
         hunter.setYRot(90);
@@ -303,7 +344,7 @@ public final class ActionRouteTests {
                     " hiddenTicks="+scene.hiddenTicks+" at="+hunter.position()+" decision="+controller.decision()+" route="+controller.movementDiagnostics());
             if(!scene.returned && !visible && ++scene.hiddenTicks>=32) {
                 if(openArch){
-                    for(int y=2;y<=3;y++)for(int z=6;z<=8;z++)block(h,new BlockPos(7,y,z),Blocks.AIR);
+                    for(int y=2;y<=3;y++)for(int z=6;z<=9;z++)block(h,new BlockPos(7,y,z),Blocks.AIR);
                     scene.breached=true;
                     return;
                 }

@@ -40,7 +40,7 @@ final class ActionRoutePlanner {
                     var exit=lower.relative(d);var at=g.standing(exit);
                     if(next.equals(lower) && RouteInteractions.VANILLA.supports(g.level,lower) &&
                         g.level.getBlockState(lower).getValue(DoorBlock.FACING).getAxis()==d.getAxis() && at!=null)
-                        add(n,exit,new Transition(Kind.OPEN_DOOR,vector(center(n.p)),vector(center(lower)),vector(at),vector(center(lower)),Condition.OPENABLE_DOOR,Completion.OPEN_PASSAGE_AND_GROUNDED_AT_EXIT,120),3);
+                        add(n,exit,doorTransition(lower,d,at),3);
                     continue;
                 }
                 for(int dy:new int[]{0,1,-1}){
@@ -57,6 +57,11 @@ final class ActionRoutePlanner {
             for(var d:Direction.Plane.HORIZONTAL)for(int dy:new int[]{0,-1})ladder(n,n.p.relative(d).offset(0,dy,0));
             ladder(n,n.p);
         }
+    }
+    static Transition doorTransition(BlockPos door,Direction inward,Vec3 exit){
+        var entry=vector(center(door));
+        return new Transition(Kind.OPEN_DOOR,vector(center(door.relative(inward.getOpposite()))),entry,
+                vector(exit),entry,Condition.OPENABLE_DOOR,Completion.OPEN_PASSAGE_AND_GROUNDED_AT_EXIT,120);
     }
     private void ladder(Node n,BlockPos q){
         var l=g.ladder(q);if(l==null)return;

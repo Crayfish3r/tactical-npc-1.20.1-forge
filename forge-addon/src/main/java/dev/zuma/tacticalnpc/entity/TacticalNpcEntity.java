@@ -9,8 +9,18 @@ import dev.zuma.tacticalnpc.runtime.NpcRuntimeAdapter;
 import dev.zuma.tacticalnpc.runtime.RuntimeRegistry;
 import dev.zuma.tacticalnpc.core.OrderState;
 import dev.zuma.tacticalnpc.core.Vector3;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Predicate;
+import javax.annotation.Nullable;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -21,6 +31,8 @@ import net.minecraft.world.level.Level;
 
 /** Own runtime; all weapon tick maintenance belongs to TaCZ's LivingEntityMixin. */
 public final class TacticalNpcEntity extends PathfinderMob {
+    private static final EntityDataAccessor<String> TEXTURE =
+            SynchedEntityData.defineId(TacticalNpcEntity.class, EntityDataSerializers.STRING);
     public enum AmmoPolicy { INFINITE, FINITE }
     public enum StandPhase { NONE, WAIT, COMBAT }
     private StandPhase standPhase=StandPhase.WAIT;
@@ -44,8 +56,67 @@ public final class TacticalNpcEntity extends PathfinderMob {
     /** One-time binding, before native admission. Team membership remains scoreboard-owned. */
     public void bindMatch(UUID match,UUID group){
         runtime.requireServer();
-        if(ownerMatchId!=null || isAddedToWorld())throw new IllegalStateException("Match binding is immutable after admission");
+        if(ownerMatchId!=null || encounterOwned || isAddedToWorld())throw new IllegalStateException("Match binding is immutable after admission");
         ownerMatchId=java.util.Objects.requireNonNull(match);groupId=java.util.Objects.requireNonNull(group);
+    }
+    private boolean encounterOwned;
+    private UUID encounterId;
+    private Predicate<ServerPlayer> encounterPolicy;
+    private boolean grenadesEnabled = true;
+    private boolean suppressEquipmentDrops;
+
+    public boolean encounterOwned() { return encounterOwned; }
+    @Nullable public UUID encounterId() { return encounterId; }
+    public boolean expiredEncounter() { return encounterOwned && encounterPolicy == null; }
+    public boolean grenadesEnabled() { return grenadesEnabled; }
+
+    /** One-time live binding. NBT retains only the marker needed to reject readmission. */
+    public void bindEncounter(UUID id, Predicate<ServerPlayer> policy, boolean grenades, boolean suppressEquipmentDrops) {
+        runtime.requireServer();
+        if (encounterOwned || ownerMatchId != null || invalidMatchBinding || isAddedToWorld())
+            throw new IllegalStateException("Encounter binding is immutable after admission");
+        encounterId = Objects.requireNonNull(id);
+        encounterPolicy = Objects.requireNonNull(policy);
+        encounterOwned = true;
+        grenadesEnabled = grenades;
+        this.suppressEquipmentDrops = suppressEquipmentDrops;
+    }
+
+    public boolean permitsEncounterTarget(LivingEntity target) {
+        if (!encounterOwned) return true;
+        if (!(level() instanceof ServerLevel level) || !level.getServer().isSameThread()
+                || !isAlive() || isRemoved() || level.getEntity(getUUID()) != this
+                || encounterPolicy == null || !(target instanceof ServerPlayer player)
+                || player.connection == null || player.hasDisconnected()
+                || level.getEntity(player.getUUID()) != player) return false;
+        try {
+            return encounterPolicy.test(player);
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
+    }
+
+    @Override protected void defineSynchedData() {
+        super.defineSynchedData();
+        entityData.define(TEXTURE, "");
+    }
+
+    @Nullable public ResourceLocation textureOverride() {
+        var value = entityData.get(TEXTURE);
+        return value.isEmpty() ? null : ResourceLocation.tryParse(value);
+    }
+
+    public void setTextureOverride(@Nullable ResourceLocation texture) {
+        runtime.requireServer();
+        entityData.set(TEXTURE, texture == null ? "" : texture.toString());
+    }
+
+    @Override protected void dropCustomDeathLoot(DamageSource source, int looting, boolean recentlyHit) {
+        if (!suppressEquipmentDrops) super.dropCustomDeathLoot(source, looting, recentlyHit);
+    }
+
+    @Override public boolean canChangeDimensions() {
+        return !encounterOwned && super.canChangeDimensions();
     }
     private UUID serviceId=UUID.randomUUID();
     private String npcName="";
@@ -93,16 +164,26 @@ public final class TacticalNpcEntity extends PathfinderMob {
     @Override public void onAddedToWorld() {
         super.onAddedToWorld();
         if(!level().isClientSide){
+            if (encounterOwned) {
+                if (expiredEncounter()) discard();
+                return;
+            }
             if(!dev.zuma.tacticalnpc.api.MatchNpcRegistry.of(getServer()).admit(this)){discard();return;}
             dev.zuma.tacticalnpc.command.NpcNames.of(getServer()).join(this);
         }
     }
     @Override public void onRemovedFromWorld() {
-        // Forge also calls this on temporary tracking loss, before actual entity unload.
-        // remove()/dimension removal clear the index; a still-loaded instance keeps its weak handle.
-        if(!level().isClientSide && isRemoved()){
-            dev.zuma.tacticalnpc.api.MatchNpcRegistry.of(getServer()).leave(this,getRemovalReason());
-            dev.zuma.tacticalnpc.command.NpcNames.of(getServer()).leave(this,getRemovalReason());
+        if (!level().isClientSide) {
+            // End an encounter as soon as its native tracking ends, including before disk unload.
+            if (encounterOwned) {
+                encounterPolicy = null;
+                level().getScoreboard().removePlayerFromTeam(getScoreboardName());
+                release();
+            } else if (isRemoved()) {
+                // Manual and Arena handles survive temporary tracking loss.
+                dev.zuma.tacticalnpc.api.MatchNpcRegistry.of(getServer()).leave(this,getRemovalReason());
+                dev.zuma.tacticalnpc.command.NpcNames.of(getServer()).leave(this,getRemovalReason());
+            }
         }
         super.onRemovedFromWorld();
     }
@@ -211,6 +292,7 @@ public final class TacticalNpcEntity extends PathfinderMob {
     @Override public void tick() {
         if(!level().isClientSide) {
             runtime.requireServer();
+            if (expiredEncounter()) { discard(); return; }
             if(invalidMatchBinding || ownerMatchId!=null && !dev.zuma.tacticalnpc.api.MatchNpcRegistry.of(getServer()).isActive(ownerMatchId)){
                 release();getNavigation().stop();setTarget(null);super.tick();return;
             }
@@ -230,7 +312,18 @@ public final class TacticalNpcEntity extends PathfinderMob {
         if(controller!=null) { goalSelector.removeGoal(controller); controller.stop(); controller=null; }
         RuntimeRegistry.release(this);
     }
-    @Override public void remove(Entity.RemovalReason reason) { if(!level().isClientSide) {dev.zuma.tacticalnpc.api.MatchNpcRegistry.of(getServer()).leave(this,reason);dev.zuma.tacticalnpc.command.NpcNames.of(getServer()).leave(this,reason);release();} super.remove(reason); }
+    @Override public void remove(Entity.RemovalReason reason) {
+        if (!level().isClientSide) {
+            if (encounterOwned) {
+                encounterPolicy = null;
+            } else {
+                dev.zuma.tacticalnpc.api.MatchNpcRegistry.of(getServer()).leave(this,reason);
+                dev.zuma.tacticalnpc.command.NpcNames.of(getServer()).leave(this,reason);
+            }
+            release();
+        }
+        super.remove(reason);
+    }
     @Override protected void removeAfterChangingDimensions() { if(!level().isClientSide) {dev.zuma.tacticalnpc.api.MatchNpcRegistry.of(getServer()).leave(this);dev.zuma.tacticalnpc.command.NpcNames.of(getServer()).leave(this);release();} super.removeAfterChangingDimensions(); }
     @Override public void addAdditionalSaveData(CompoundTag root) {
         super.addAdditionalSaveData(root);
@@ -239,6 +332,9 @@ public final class TacticalNpcEntity extends PathfinderMob {
         if(groupId!=null)tag.putUUID("groupId",groupId);
         if(ownerMatchId!=null || invalidMatchBinding)tag.putBoolean("matchOwned",true);
         if(invalidMatchBinding)tag.putBoolean("invalidMatchBinding",true);
+        if (encounterOwned) tag.putBoolean("encounterOwned", true);
+        if (encounterId != null) tag.putUUID("encounterId", encounterId);
+        if (textureOverride() != null) tag.putString("texture", entityData.get(TEXTURE));
         tag.putString("name",npcName);
         tag.putString("difficulty",difficulty.name());
         tag.putString("standPhase",standPhase.name());
@@ -256,6 +352,11 @@ public final class TacticalNpcEntity extends PathfinderMob {
     @Override public void readAdditionalSaveData(CompoundTag root) {
         super.readAdditionalSaveData(root);
         CompoundTag tag=root.getCompound("tacticalnpc");
+        encounterOwned = tag.getBoolean("encounterOwned") || tag.contains("encounterId");
+        encounterId = tag.hasUUID("encounterId") ? tag.getUUID("encounterId") : null;
+        encounterPolicy = null;
+        var texture = tag.getString("texture");
+        entityData.set(TEXTURE, ResourceLocation.tryParse(texture) == null ? "" : texture);
         difficulty=dev.zuma.tacticalnpc.core.NpcDifficulty.HARD;
         if(tag.contains("difficulty"))try{difficulty=dev.zuma.tacticalnpc.core.NpcDifficulty.valueOf(tag.getString("difficulty"));}
         catch(IllegalArgumentException ex){dev.zuma.tacticalnpc.TacticalNpcAiMod.LOGGER.warn("NPC {} unknown accuracy difficulty {}; using HARD",getUUID(),tag.getString("difficulty"));}

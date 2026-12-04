@@ -84,9 +84,15 @@ public final class GunSupport {
         throw new IllegalArgumentException("No supported native fire mode");
     }
     public static ItemStack create(ResourceLocation id) {
+        return create(id, null);
+    }
+    public static ItemStack create(ResourceLocation id, FireMode requestedMode) {
         var index = TimelessAPI.getCommonGunIndex(id).orElseThrow(() -> new IllegalArgumentException("Unknown gun " + id));
+        var mode = requestedMode == null ? preferredMode(index) : requestedMode;
+        if (mode == FireMode.UNKNOWN || !index.getGunData().getFireModeSet().contains(mode))
+            throw new IllegalArgumentException(id + ": fire mode " + mode + " is absent from GunData.fireModeSet");
         ItemStack stack = GunItemBuilder.create().setId(id).setAmmoCount(0).setAmmoInBarrel(false)
-                .setFireMode(preferredMode(index)).build();
+                .setFireMode(mode).build();
         String reason = rejection(stack, index);
         if (!reason.isEmpty()) throw new IllegalArgumentException(id + ": " + reason);
         return stack;
