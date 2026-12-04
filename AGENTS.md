@@ -1,6 +1,6 @@
 # Repository rules for Codex / AI agents
 
-Goal: independent, challenging, server-authoritative PvP NPCs on Minecraft 1.20.1 / Forge 47.4.20 / Java 17 / TaCZ 1.1.8-hotfix2. NPCs 2.1.0 is an optional compatibility adapter and a separately identified comparison target. Preserve its equipment/rendering/spawn systems when changing that adapter; the independent entity must not require its classes or resources.
+Goal: independent, challenging, server-authoritative PvP NPCs on Minecraft 1.20.1 / Forge 47.4.20 / Java 17 / TaCZ 1.2.0-hotfix. NPCs 2.1.0 is an optional compatibility adapter and a separately identified comparison target. Preserve its equipment/rendering/spawn systems when changing that adapter; the independent entity must not require its classes or resources.
 
 ## Authority and sources
 - This file owns general project rules; `.agents/skills/*/SKILL.md` owns specialized procedures. Reports are dated evidence, not proof that the current code implements or passes a requirement. Distinguish published commits, local drafts, executed checks and human acceptance.

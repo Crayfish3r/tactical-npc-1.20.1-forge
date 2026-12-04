@@ -1,6 +1,6 @@
 # Tactical NPC для открытого мира Utopia
 
-Серверный API входит в основной мод Tactical NPC AI. Целевая среда — Minecraft 1.20.1, Forge 47.4.20, Java 17 и TaCZ **1.1.8-hotfix2**. Совместимость с TaCZ 1.2.0-hotfix требует отдельной проверки.
+Серверный API входит в основной мод Tactical NPC AI. Целевая среда — Minecraft 1.20.1, Forge 47.4.20, Java 17 и TaCZ **1.2.0-hotfix**. [Проверки после миграции TaCZ](TACZ-1.2.0-MIGRATION.md)
 
 Рабочий checkout — `Crayfish3r/tactical-npc-1.20.1-forge`, ветка `feature` на `9184388`. Поиск ветки `tactical-tablet` в этом репозитории вернул пустой результат. Исходные незакоммиченные правки сохранены.
 
@@ -46,7 +46,7 @@ if (result.success()) {
 
 Клиент ищет указанный ID в активных ресурсах, включая сторонние моды и ресурс-паки. Utopia поставляет оригинал в `assets/utopia/textures/entity/npc/street_bandit.png`. Поздний клиент получает override с начальным пакетом метаданных сущности. Для сохраняемых NPC `TacticalNpcEntity.setTextureOverride` записывает ID в NBT. При пустом поле или отсутствующем ресурсе используются скины scoreboard-команды.
 
-## Проверки
+## Исторические проверки с TaCZ 1.1.8-hotfix2
 
 Проверены подписи `GunItemBuilder.setFireMode(FireMode)`, `GunData.getFireModeSet()`, `GunData.getAmmoId()` и `EntityHurtByGunEvent.Pre` командой `javap` по закреплённому JAR TaCZ. SHA‑256 TaCZ — `2CBB89F44333D2EB4E825D86D789FF119B272FF75184390B55BAFD4F0E7F10C2`.
 

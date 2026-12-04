@@ -82,8 +82,10 @@ minecraft {
     }
 }
 repositories { flatDir { dirs 'libs', 'build/sbw-audit' } }
+def taczVersion = '1.20.1-1.2.0-hotfix'
+def taczJar = file("libs/tacz-forge-${taczVersion}.jar")
 def taczLua = tasks.register('extractTaczLua', Copy) {
-    from(zipTree(file('libs/tacz-1.20.1-1.1.8-hotfix2.jar'))) {
+    from(zipTree(taczJar)) {
         include 'META-INF/jarjar/*luaj*.jar'
         eachFile { path = name }
         includeEmptyDirs = false
@@ -107,7 +109,7 @@ dependencies {
         }
         runtimeOnly fg.deobf('local:kotlinforforge:4.11.0-all')
     }
-    implementation fg.deobf('local:tacz:1.20.1-1.1.8-hotfix2')
+    implementation fg.deobf("local:tacz-forge:${taczVersion}")
     compileOnly files(fileTree(layout.buildDirectory.dir('tacz-compile-libs')) { include '*.jar' }).builtBy(taczLua)
 }
 sourceSets.main.java.srcDir '../ai-core/src/main/java'
@@ -122,6 +124,10 @@ if (project.hasProperty('combatTests')) {
 if(project.hasProperty('clientSmoke')) sourceSets.main.java.srcDir 'src/clientSmoke/java'
 if(project.hasProperty('profile')) sourceSets.main.java.srcDir 'src/profile/java'
 if(project.hasProperty('combatTests')) apply from: 'gradle/testing.gradle'
+// Switching run modes in the same checkout must invalidate the shared outputs.
+def diagnosticSources = ['combatTests', 'sbwGameTests', 'clientSmoke', 'profile'].findAll { project.hasProperty(it) }
+tasks.named('compileJava').configure { inputs.property('diagnosticSources', diagnosticSources) }
+tasks.named('processResources').configure { inputs.property('diagnosticSources', diagnosticSources) }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 tasks.named('jar', Jar).configure {
     manifest { attributes 'Implementation-Version': project.version }

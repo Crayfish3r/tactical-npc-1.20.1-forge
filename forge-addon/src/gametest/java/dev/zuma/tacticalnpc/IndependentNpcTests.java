@@ -104,6 +104,31 @@ public final class IndependentNpcTests {
         });
         h.runAtTickTime(165,()->{h.assertTrue(npc.controller().reloads()==1,"exhausted reserve cannot reload again");finish(h,npc);});
     }
+    @GameTest(templateNamespace=TacticalNpcAiMod.ID, template="arena",batch="own-08-scripted-open-bolt",timeoutTicks=200)
+    public static void scriptedOpenBoltLoadsEveryFiniteRound(GameTestHelper h) {
+        var id = new ResourceLocation("tacz:tec_9");
+        var index = TimelessAPI.getCommonGunIndex(id).orElseThrow();
+        h.assertTrue(index.getGunData().getBolt() == com.tacz.guns.resource.pojo.data.gun.Bolt.OPEN_BOLT
+                && index.getScript() != null, "official Tec-9 open-bolt Lua fixture");
+        var npc = spawn(h, "tec_9", 0, false);
+        npc.setAmmoPolicy(TacticalNpcEntity.AmmoPolicy.FINITE, 7);
+        h.runAtTickTime(150, () -> {
+            var stack = npc.getMainHandItem();
+            var gun = IGun.getIGunOrNull(stack);
+            h.assertTrue(npc.controller().reloads() == 1 && gun.getCurrentAmmoCount(stack) == 7
+                    && gun.getDummyAmmoAmount(stack) == 0 && !gun.hasBulletInBarrel(stack),
+                    "native Lua reload keeps all seven rounds in the open-bolt magazine");
+            try {
+                GunSupport.verifyResources(net.minecraft.server.packs.resources.ResourceManager.Empty.INSTANCE);
+                h.assertTrue(GunSupport.rejection(stack, index).contains("Lua script not verified"),
+                        "resource re-verification rejects a missing script file even with the native index cached");
+            } finally {
+                GunSupport.verifyResources(h.getLevel().getServer().getResourceManager());
+            }
+            h.assertTrue(GunSupport.rejection(stack, index).isEmpty(), "restored pinned Lua pack is admitted again");
+            finish(h, npc);
+        });
+    }
     @GameTest(templateNamespace=TacticalNpcAiMod.ID, template="arena",batch="own-05-dimension",timeoutTicks=120)
     public static void dimensionTransfer(GameTestHelper h) {
         var npc=spawn(h,"ak47",15,true);

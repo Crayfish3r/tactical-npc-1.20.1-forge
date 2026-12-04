@@ -1,4 +1,4 @@
-# Проверки — Minecraft 1.20.1 / Forge 47.4.20 / Java 17 / TaCZ 1.1.8-hotfix2
+# Проверки — Minecraft 1.20.1 / Forge 47.4.20 / Java 17 / TaCZ 1.2.0-hotfix
 
 Фактические прогоны, ошибки и логи: [IMPLEMENTATION-STATUS](IMPLEMENTATION-STATUS.md). NPCs 2.1.0 — отдельный compatibility runtime; версии зависимостей закреплены.
 

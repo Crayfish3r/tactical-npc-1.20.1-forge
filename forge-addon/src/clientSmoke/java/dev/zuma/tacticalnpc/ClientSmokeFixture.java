@@ -18,7 +18,7 @@ public final class ClientSmokeFixture {
     private static java.util.UUID match;
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent event) {
         if(!(event.getEntity() instanceof ServerPlayer player)) return;
-        if(WorldNpcDedicatedSmoke.enabled(player.server)) return;
+        if(WorldNpcDedicatedSmoke.enabled(player.server) || NativeWeaponSmokeFixture.enabled(player.server)) return;
         var level=player.serverLevel();
         for(int x=-8;x<=24;x++)for(int z=-8;z<=24;z++) {
             level.setBlockAndUpdate(new BlockPos(x,100,z),Blocks.STONE.defaultBlockState());

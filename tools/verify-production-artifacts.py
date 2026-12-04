@@ -19,7 +19,7 @@ for name, compat in [("tacticalnpcai-0.2.0.jar", False),
             data = jar.read(entry)
             assert struct.unpack(">H", data[6:8])[0] == 61, entry
             assert entry.startswith("dev/zuma/tacticalnpc/"), f"Bundled dependency: {entry}"
-            assert not any(token in entry for token in ["Tests", "ClientSmoke", "ServerProfile", "BatchProfile", "TeamCommandProfile", "CombatUpgradeProfile", "ActionRouteProfile",
+            assert not any(token in entry for token in ["Tests", "ClientSmoke", "WorldNpcDedicatedSmoke", "NativeWeaponSmoke", "ServerProfile", "BatchProfile", "TeamCommandProfile", "CombatUpgradeProfile", "ActionRouteProfile",
                 "RealTimeGameTestClock", "ProjectileProbe", "ScenarioIsolation"]), f"Test fixture shipped: {entry}"
             if not compat:
                 assert b"mod/cdv/tnpc" not in data and b"mod.cdv.tnpc" not in data, f"NPCs linked: {entry}"
@@ -28,11 +28,11 @@ for name, compat in [("tacticalnpcai-0.2.0.jar", False),
                     b"com/tacz/", b"mod/cdv/"]), f"Game dependency in core: {entry}"
         metadata = jar.read("META-INF/mods.toml").decode()
         assert 'version="0.2.0"' in metadata
+        assert 'versionRange="[1.2.0-hotfix]"' in metadata
         if compat:
             assert 'modId="tacznpcs"' in metadata and 'versionRange="[2.1.0]"' in metadata
         else:
             assert 'modId="tacznpcs"' not in metadata
-            assert 'versionRange="[1.1.8-hotfix2]"' in metadata
             assert 'f_21361_' in jar.read("META-INF/accesstransformer.cfg").decode()
     artifacts.append(dict(file=str(path.relative_to(root)), bytes=path.stat().st_size,
                           sha256=hashlib.sha256(path.read_bytes()).hexdigest().upper(),

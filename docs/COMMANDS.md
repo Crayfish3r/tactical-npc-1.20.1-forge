@@ -1,6 +1,6 @@
 # Команды NPC — унификация 2026-10-22
 
-Ветка `feature`, Minecraft1.20.1 / Forge47.4.20 / Java17 / TaCZ1.1.8-hotfix2. Все пользовательские команды имеют корень `/npc` и требуют permission level2. NPCs2.1.0 нужен только для optional adapter и его проверок.
+Ветка `feature`, Minecraft 1.20.1 / Forge 47.4.20 / Java 17 / TaCZ 1.2.0-hotfix. Все пользовательские команды имеют корень `/npc` и требуют permission level 2. NPCs 2.1.0 нужен только для optional adapter и его проверок.
 
 ## Справочник
 

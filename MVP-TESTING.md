@@ -18,11 +18,11 @@ Handoff пакета08–14 до team-обновления, 2026-10-20: core792,
 
 ## Версии и файлы
 
-Закреплены Minecraft Java **1.20.1**, Forge **47.4.20**, Java **17** (проверено Microsoft OpenJDK 17.0.19), TaCZ **1.1.8-hotfix2**. Gradle 8.8 / ForgeGradle 6.0.54. Версии не обновлялись попутно с ИИ. SHA-256 оригинальных зависимостей и ссылки — [INTEGRATION-AUDIT](docs/INTEGRATION-AUDIT.md).
+Закреплены Minecraft Java **1.20.1**, Forge **47.4.20**, Java **17** (проверено Microsoft OpenJDK 17.0.19), TaCZ **1.2.0-hotfix**. Gradle 8.8 / ForgeGradle 6.0.54. SHA-256 и официальные артефакты перечислены в [аудите интеграции](docs/INTEGRATION-AUDIT.md).
 
 Самостоятельная установка, на **клиент и сервер** в их папку `mods/`:
 
-- `tacz-1.20.1-1.1.8-hotfix2.jar` из `forge-addon/libs/`.
+- `tacz-forge-1.20.1-1.2.0-hotfix.jar` из `forge-addon/libs/`.
 - `tacticalnpcai-0.2.0.jar` из `forge-addon/build/libs/` — production build выполнен.
 
 Для сравнения с оригинальными NPC дополнительно установите на обе стороны `tacznpcs-2.1.0-1.20.1.jar` и `tacticalnpcai-0.2.0-npcs-compat.jar`. **Собственный NPC не требует NPCs**. Старый аддон 0.1.0 одновременно не устанавливать. Не используйте mapped_official JAR из Gradle cache в игровом профиле. Вложенные библиотеки официального TaCZ отдельно не дублировать. Зависимости и чужие ресурсы в наш JAR не включены.

@@ -33,6 +33,9 @@ public final class GunSupport {
     private static volatile boolean auditedReloadScript;
     private static long resourceGeneration;
     public static long resourceGeneration(){return resourceGeneration;}
+    private static final ResourceLocation RELOAD_SCRIPT = new ResourceLocation("tacz", "xmag_reload_logic");
+    // The pinned 1.2.0 script leaves open-bolt rounds in the magazine.
+    private static final String RELOAD_SCRIPT_SHA256 = "A064DE5966E9855C0967319F3EFC6894A402E0A2D419BBFA8AC7562EED5B489C";
     private static final Set<String> MAINTENANCE = Set.of("start_reload", "tick_reload", "interrupt_reload", "start_bolt", "tick_bolt");
     public static String rejection(ItemStack stack, CommonGunIndex index) {
         IGun gun = IGun.getIGunOrNull(stack);
@@ -46,8 +49,8 @@ public final class GunSupport {
         if (index.getBulletData().getIgnite().isIgniteEntity() || index.getBulletData().getIgnite().isIgniteBlock()) return "incendiary projectile unsupported";
         if (!data.getFireModeSet().contains(gun.getFireMode(stack))) return "fire mode absent from GunData.fireModeSet";
         var script = index.getScript();
-        if (script != null) {
-            if(!new ResourceLocation("tacz:xmag_reload_logic").equals(data.getScript()) || !auditedReloadScript)
+        if (data.getScript() != null || script != null) {
+            if(!RELOAD_SCRIPT.equals(data.getScript()) || !auditedReloadScript || script == null)
                 return "Lua script not verified against pinned default pack: " + data.getScript();
             LuaValue key = LuaValue.NIL;
             while (true) {
@@ -68,7 +71,7 @@ public final class GunSupport {
             if(resource.isPresent()) {
                 try(var stream=resource.get().open()) {
                     String digest=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(stream.readAllBytes()));
-                    auditedReloadScript=digest.equalsIgnoreCase("5F25D34F7866FA928D2C937D52A2A5E14C47ADCE1CBF727D5B58114F33755F46");
+                    auditedReloadScript=digest.equalsIgnoreCase(RELOAD_SCRIPT_SHA256);
                 }
             }
         } catch(java.io.IOException | java.security.NoSuchAlgorithmException ex) {

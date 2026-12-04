@@ -1,5 +1,13 @@
 # Compatibility audit: independent NPC / optional NPCs 2.1.0
 
+## Current TaCZ pin, 2026-12-04
+
+Minecraft 1.20.1, Forge 47.4.20, Java 17 and TaCZ 1.2.0-hotfix. The pinned binary is
+`tacz-forge-1.20.1-1.2.0-hotfix.jar` with SHA-256
+`6B26506E73CFBC8AD56C39D4DA09B9463DFA7E23B8B13389B80354E526548F5D`.
+API differences, official source artifact, resource checks and runtime evidence are recorded in
+[TaCZ 1.2.0 migration](TACZ-1.2.0-MIGRATION.md). The following sections describe their dated dependencies and checks.
+
 ## Native RPG / accuracy API audit, 2026-10-28
 
 Minecraft 1.20.1, Forge 47.4.20, Microsoft Java 17.0.19, TaCZ 1.1.8-hotfix2.

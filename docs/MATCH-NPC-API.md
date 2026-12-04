@@ -1,6 +1,6 @@
 # TacticalNPC match API v1
 
-Minecraft 1.20.1 / Forge 47.4.20 / Java 17 / TaCZ 1.1.8-hotfix2.
+Minecraft 1.20.1 / Forge 47.4.20 / Java 17 / TaCZ 1.2.0-hotfix.
 Публичный пакет `dev.zuma.tacticalnpc.api` входит в основной production JAR.
 TacticalTablet не является зависимостью TacticalNPC; optional NPCs adapter не нужен.
 
@@ -30,7 +30,7 @@ dependencies {
 TaCZ подключается отдельно существующим способом TT; POM не пытается разрешать
 локальные `local:tacz` координаты на машине потребителя. В `mods.toml` TT объявить
 обязательные зависимости от `tacticalnpcai` версии `[0.2.0]` и `tacz` версии
-`[1.1.8-hotfix2]`, `side="BOTH"`, `ordering="AFTER"`. Установить основной TacticalNPC
+`[1.2.0-hotfix]`, `side="BOTH"`, `ordering="AFTER"`. Установить основной TacticalNPC
 и TaCZ на сервер и клиенты. Не включать их классы в shadow/JarJar.
 
 ## Фактические сигнатуры

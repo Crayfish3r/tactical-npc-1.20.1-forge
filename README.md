@@ -1,6 +1,6 @@
 # Tactical NPC AI — экспериментальный MVP 0.2.0
 
-Собственный серверный NPC для **Minecraft 1.20.1 / Forge 47.4.20 / Java 17 / TaCZ 1.1.8-hotfix2**. `[TACZ] NPCs 2.1.0` используется отдельным optional compatibility artifact для сравнения; самостоятельному NPC этот мод не нужен. Зависимости закреплены, сторонние ресурсы в аддон не включаются.
+Собственный серверный NPC для **Minecraft 1.20.1 / Forge 47.4.20 / Java 17 / TaCZ 1.2.0-hotfix**. Отдельный compatibility JAR подключает сущности `[TACZ] NPCs 2.1.0` к Tactical AI. Самостоятельному NPC достаточно основного Tactical NPC AI и TaCZ. [Аудит и результаты миграции TaCZ](docs/TACZ-1.2.0-MIGRATION.md)
 
 Реализованы native TaCZ shoot/reload/bolt и finite/infinite reserve, ограниченные восприятие/поворот/реакция, память и приблизительный слух, локальные укрытия и выглядывание, ограниченное подавление известной области, приказы/оружейные профили и небольшие squads. Выполнены автоматизированные 1v4 и ordinary dedicated профиль до 50 NPC; это экспериментальная проверка, не человеческий PvP-релиз. Точное состояние срезов и результаты: [IMPLEMENTATION-STATUS](docs/IMPLEMENTATION-STATUS.md). Историческое архитектурное ревью описывает 0.1.0, а не текущую реализацию.
 
@@ -53,7 +53,7 @@ cd tactical-npc-1.20.1-forge/forge-addon
 .\gradlew.bat build
 ```
 
-`fetch-dependencies.ps1` загружает ровно TaCZ 1.1.8-hotfix2 и NPCs 2.1.0 и проверяет SHA-256. NPCs нужен для сборки optional adapter, самостоятельный runtime от него не зависит. Сторонние mod JAR, декомпилированные исходники, сборки, тестовые миры, резервные копии, raw logs и JFR в Git не включаются. Собственные NBT GameTest fixtures и Gradle wrapper входят в репозиторий. Сводные результаты сохранены в `docs/testing/`; ссылки исторических отчётов на raw logs относятся к локальным материалам испытаний.
+`fetch-dependencies.ps1` загружает TaCZ 1.2.0-hotfix и NPCs 2.1.0 и проверяет SHA-256. NPCs нужен для сборки optional adapter. Для сборки только основного артефакта выполните `./gradlew.bat jar` из `forge-addon`. Сторонние mod JAR, декомпилированные исходники, сборки, тестовые миры, резервные копии, raw logs и JFR в Git не включаются. Собственные NBT GameTest fixtures и Gradle wrapper входят в репозиторий. Сводные результаты сохранены в `docs/testing/`; ссылки исторических отчётов на raw logs относятся к локальным материалам испытаний.
 
 Архитектура: perception → immutable snapshot → decision → action arbitration → Forge/TaCZ adapter. Ядро `ai-core/` не импортирует игровые API; сущностями управляет server thread. `src/compat/` изолирует оригинальные goals, фракции и AutoGunOperator. Подробности подтверждённых API: [аудит](docs/INTEGRATION-AUDIT.md), контракты испытаний: [TEST_PLAN](docs/TEST_PLAN.md).
 

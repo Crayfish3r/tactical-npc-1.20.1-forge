@@ -4,6 +4,7 @@ import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.entity.ShootResult;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.resource.pojo.data.gun.Bolt;
+import com.tacz.guns.util.time.GunTime;
 import dev.zuma.tacticalnpc.TacticalNpcAiMod;
 import dev.zuma.tacticalnpc.config.ServerConfig;
 import dev.zuma.tacticalnpc.core.ActionArbiter.WeaponAction;
@@ -102,6 +103,9 @@ public final class TaczGunController implements GunController {
         if(rejection.isEmpty() && operator.needCheckAmmo() && index.getGunData().getReloadData().isInfinite()) rejection="native infinite reload conflicts with FINITE ammo policy";
         if (!rejection.isEmpty()) return blocked(rejection,gun.getGunId(stack).toString());
         if(stack!=drawnStack || !data.id().equals(drawnId) || drawnGeneration!=data.generation())return new GunSnapshot(false,0,false,false,true,false);
+        var nativeState = operator.getDataHolder();
+        if (!data.id().equals(nativeState.currentGunId) || nativeState.gunScriptFailed)
+            return blocked("native draw or script state rejected by TaCZ", data.id().toString());
         var cache=operator.getCacheProperty();
         if(cache==null) return new GunSnapshot(false,0,false,false,true,false);
         com.tacz.guns.resource.pojo.data.gun.ExplosionData explosion=cache.getCache(com.tacz.guns.api.GunProperties.EXPLOSION);
@@ -112,7 +116,7 @@ public final class TaczGunController implements GunController {
         Bolt bolt = index.getGunData().getBolt();
         boolean chamber = bolt != Bolt.OPEN_BOLT && gun.hasBulletInBarrel(stack);
         int rounds = Math.max(0, gun.getCurrentAmmoCount(stack)) + (chamber ? 1 : 0);
-        // hasInventoryAmmo is inventory-fed only in 1.1.8-hotfix2; it returns false for magazines.
+        // TaCZ canReload includes dummy reserve; hasInventoryAmmo only checks inventory-fed weapons.
         boolean reserve = !operator.needCheckAmmo() || gun instanceof com.tacz.guns.api.item.gun.AbstractGunItem logic && logic.canReload(npc,stack);
         return new GunSnapshot(true, rounds, reserve, bolt == Bolt.MANUAL_ACTION && !chamber && rounds > 0,
                 handsBusy(), operator.getSynShootCoolDown() == 0 && operator.getSynSprintTime()==0 && !npc.isSprinting() && npc.level().getGameTime()>=nextVolley);
@@ -145,7 +149,9 @@ public final class TaczGunController implements GunController {
             operator.bolt();
             if(operator.getDataHolder().isBolting) debug("bolt started");
         } else if (action == WeaponAction.SHOOT && gun.ready() && gun.rounds() > 0) {
-            ShootResult result = operator.shoot(npc::getXRot, npc::getYHeadRot);
+            // Match TaCZ's LivingEntityMixin clock. NPCs 2.1.0's two-argument wrapper still uses wall time.
+            long timestamp = GunTime.nowMillis() - operator.getDataHolder().baseTimestamp;
+            ShootResult result = operator.shoot(npc::getXRot, npc::getYHeadRot, timestamp);
             if (result == ShootResult.SUCCESS) {
                 shots++;debug("shot SUCCESS");
                 var profile=metadata.profile();

@@ -13,6 +13,12 @@ versionRange="[0.2.0]"
 ordering="AFTER"
 side="BOTH"
 [[dependencies.tacticalnpcai_npcs]]
+modId="tacz"
+mandatory=true
+versionRange="[1.2.0-hotfix]"
+ordering="AFTER"
+side="BOTH"
+[[dependencies.tacticalnpcai_npcs]]
 modId="tacznpcs"
 mandatory=true
 versionRange="[2.1.0]"

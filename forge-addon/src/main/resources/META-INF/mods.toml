@@ -23,6 +23,6 @@ side="BOTH"
 [[dependencies.tacticalnpcai]]
 modId="tacz"
 mandatory=true
-versionRange="[1.1.8-hotfix2]"
+versionRange="[1.2.0-hotfix]"
 ordering="AFTER"
 side="BOTH"

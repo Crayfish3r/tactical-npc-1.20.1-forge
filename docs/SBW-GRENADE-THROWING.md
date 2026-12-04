@@ -1,5 +1,7 @@
 # Инструкция по реализации бросков гранат Superb Warfare для NPC
 
+Ниже зафиксирован стек исходной проверки SBW. Для текущей установки Tactical NPC используйте [закреплённую версию TaCZ и актуальные проверки](TACZ-1.2.0-MIGRATION.md).
+
 Целевой стек — Minecraft 1.20.1, Forge 47.4.20, Java 17, TaCZ 1.1.8-hotfix2. Адаптер RGO поддерживает Superb Warfare `0.8.9-final` (`6effe4385`) и `0.8.9.1-hotfix` (`993063bed`) для Forge 1.20.1. Остальные гранаты требуют отдельных профилей полёта и приёмки. [Релиз 0.8.9-final](https://modrinth.com/mod/superb-warfare/version/LAITrju0) · [Релиз 0.8.9.1-hotfix](https://modrinth.com/mod/superb-warfare/version/0.8.9.1-hotfix)
 
 ## 1. Кому доступен бросок

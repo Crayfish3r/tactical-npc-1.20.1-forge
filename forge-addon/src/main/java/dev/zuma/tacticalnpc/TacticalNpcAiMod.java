@@ -30,6 +30,6 @@ public final class TacticalNpcAiMod {
             dev.zuma.tacticalnpc.api.MatchNpcRegistry.of(event.getServer()).startup();
         });
         MinecraftForge.EVENT_BUS.register(new dev.zuma.tacticalnpc.combat.AiTelemetry());
-        LOGGER.info("Tactical NPC AI 0.2.0: independent runtime / TaCZ 1.1.8-hotfix2; optional NPCs 2.1.0 compatibility");
+        LOGGER.info("Tactical NPC AI 0.2.0: independent runtime / TaCZ 1.2.0-hotfix; optional NPCs 2.1.0 compatibility");
     }
 }
